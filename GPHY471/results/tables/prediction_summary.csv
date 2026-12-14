@@ -1,0 +1,5 @@
+model,roc_auc,pr_auc,balanced_accuracy,f1,brier,base_rate
+baseline (class prior),0.5 ± 0.0,0.142 ± 0.012,0.5 ± 0.0,0.0 ± 0.0,0.122 ± 0.008,0.142
+logistic regression (PCs),0.818 ± 0.022,0.413 ± 0.037,0.741 ± 0.02,0.442 ± 0.023,0.179 ± 0.012,0.142
+logistic regression (storm type only),0.608 ± 0.03,0.185 ± 0.02,0.592 ± 0.025,0.293 ± 0.032,0.239 ± 0.006,0.142
+random forest (PCs),0.833 ± 0.022,0.452 ± 0.057,0.644 ± 0.023,0.409 ± 0.045,0.106 ± 0.007,0.142

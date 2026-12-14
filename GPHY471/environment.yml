@@ -1,0 +1,23 @@
+name: gallatin-storm-types
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - pandas>=2.1
+  - scipy
+  - xarray
+  - netcdf4
+  - h5netcdf
+  - zarr
+  - gcsfs
+  - matplotlib
+  - scikit-learn
+  - cartopy   # optional: coastlines/state lines on the composite maps
+  - requests
+  - pyyaml
+  - pytest
+  - pip
+  - pip:
+      - cdsapi>=0.7.2
+      - pymannkendall>=1.4.3

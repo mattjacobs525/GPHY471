@@ -1,0 +1,6 @@
+threshold_in,threshold_mm,effective_threshold_in,effective_threshold_mm,n_snow_gain_days,n_undefined_days,mean_per_winter,distinct_test
+0.2,5.08,0.2,5.08,1353,0,37.583333333333336,True
+0.3,7.62,0.3,7.62,773,0,21.47222222222222,True
+0.4,10.16,0.4,10.16,434,0,12.055555555555555,True
+0.5,12.7,0.5,12.7,234,0,6.5,True
+0.6,15.24,0.6,15.24,122,0,3.388888888888889,True

@@ -1,0 +1,137 @@
+# Study configuration. Every analysis choice that is a judgment call lives here,
+# not buried in code, so it can be changed and reported.
+project: gallatin-storm-types
+
+# A "winter" is labelled by the year it ENDS: winter 1991 = 1 Nov 1990 - 31 Mar 1991.
+season:
+  first_winter: 1991        # 1990-91
+  last_winter: 2026         # 2025-26  (36 winters)
+  start_md: "11-01"
+  end_md: "03-31"
+test_winter: 2026           # one-winter access test; 2025-26 also tests the newest data
+
+# Station IDs and start dates verified against the NRCS NWCC active-station list
+# (wcc.sc.egov.usda.gov/nwcc/sntlsites.jsp?state=MT, accessed 2026-10-12).
+# `start` = month the station began reporting. Three stations start AFTER Nov 1990,
+# so the number of reporting stations changes through the record (see
+# station_count_by_winter in the processed output).
+stations:
+  - {name: "Sacajawea",        id: 929, start: "1999-09", lat: 45.87, lon: -110.93, elev_ft: 6610}
+  - {name: "Brackett Creek",   id: 365, start: "1992-08", lat: 45.89, lon: -110.94, elev_ft: 7370}
+  - {name: "Lick Creek",       id: 578, start: "1963-10", lat: 45.50, lon: -110.97, elev_ft: 6880}
+  - {name: "Shower Falls",     id: 754, start: "1964-10", lat: 45.40, lon: -110.96, elev_ft: 8060}
+  - {name: "Lone Mountain",    id: 590, start: "1988-10", lat: 45.27, lon: -111.43, elev_ft: 8820}
+  - {name: "Carrot Basin",     id: 385, start: "1966-10", lat: 44.96, lon: -111.29, elev_ft: 9200}
+  - {name: "Beaver Creek",     id: 328, start: "1966-10", lat: 44.95, lon: -111.36, elev_ft: 7820}
+  - {name: "Whiskey Creek",    id: 858, start: "1967-10", lat: 44.61, lon: -111.15, elev_ft: 6790}
+  - {name: "West Yellowstone", id: 924, start: "1966-10", lat: 44.66, lon: -111.09, elev_ft: 6680}
+  - {name: "Madison Plateau",  id: 609, start: "1967-10", lat: 44.59, lon: -111.12, elev_ft: 7710}
+state: MT
+network: SNTL
+
+snotel:
+  api_base: "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1"
+  # periodRef=END: the value dated D is the 00:00 PST reading at the END of day D
+  # (= start of D+1), so SWE(D) - SWE(D-1) is the accumulation over PST day D,
+  # i.e. 08:00 UTC on D to 08:00 UTC on D+1. The access test verifies this
+  # empirically against hourly data instead of trusting documentation.
+  period_ref: END
+  elements: [WTEQ, PREC, SNWD, TAVG, TMAX, TMIN]
+  fetch_begin: "1990-10-01"
+  fetch_end: "2026-04-15"
+  timeout_s: 60
+  retries: 4
+
+qc:
+  swe_max_mm: 3000            # physically impossible above this
+  temp_range_c: [-50.0, 40.0]
+  swe_spike_mm: 80.0          # a one-day SWE jump this large that reverses next day = spike
+  spike_reversal_frac: 0.7
+  temp_max_gap_days: 2        # interpolate temperature gaps of 1-2 days ONLY (SWE never interpolated)
+
+# Snow-gain-day definition (DECIDED 2026-11-17: reading A, thresholds in inches).
+# The proposal says: "SWE gain of at least 6 mm AND at least half of the stations record a gain".
+#   A "station_fraction" (DEFAULT): a station-day is a gain if dSWE >= threshold; the region-day is a
+#                         snow-gain day if >= station_fraction of REPORTING stations gain.
+#   B "mean_and_fraction": regional mean dSWE >= threshold AND >= station_fraction of reporting
+#                         stations have dSWE >= noise_floor_in. Kept only as a comparison run.
+# Thresholds are in INCHES because SNOTEL SWE is recorded on a 0.1 in lattice: the proposal's
+# 6 mm (~0.25 in) is not attainable, and behaves exactly like 0.3 in (7.62 mm). Step 2 measures the
+# real quantum from the data and warns if it is not 0.1 in.
+snow_gain:
+  definition: station_fraction
+  threshold_in: 0.3           # lattice equivalent of the proposal's ~6 mm; step 2 noise test may override
+  sensitivity_in: [0.2, 0.3, 0.4, 0.5, 0.6]   # 5.08-15.24 mm, covers the proposal's 3-13 mm range
+  station_fraction: 0.5
+  min_reporting_stations: 4   # below this, the regional day is undefined (NaN), not "no gain"
+  noise_floor_in: 0.1         # definition B only; one sensor step
+
+noise:
+  # "Dry day" = no recorded precipitation increment on day D or D-1 (pillow can lag the
+  # gauge by hours), SWE>0 both days, and cold enough that melt is not the signal.
+  max_prec_increment_mm: 0.0
+  require_prior_day_dry: true
+  max_tavg_c: 0.0
+  quantile: 0.99              # threshold floor = this quantile of positive dry-day dSWE
+
+era5:
+  # 30-60N, 150-90W: NE Pacific storm-genesis region through the northern Rockies.
+  domain: {north: 60.0, south: 30.0, west: -150.0, east: -90.0}
+  grid_deg: 1.0
+  # Copernicus limits each request's cost, and NetCDF counts much more than GRIB, so by default we ask for GRIB
+  # (needs: pip install cfgrib eccodes) in about 8 big requests. If GRIB cannot be read on your machine, set
+  # format: netcdf and plan: months (about 181 small requests; slow, but needs no extra packages).
+  format: grib
+  plan: chunks
+  chunk_calendar_years: 3     # Copernicus cost limit: 3 calendar years of GRIB per request
+  cost_limit: 60000           # measured with `03_download_era5.py --costs`
+  cost_per_field: {grib: 2, netcdf: 12}
+  levels_hpa: [500, 700, 850]
+  variables: [geopotential, temperature, u_component_of_wind, v_component_of_wind, specific_humidity]
+  hours_utc: [0, 6, 12, 18]
+  # SNOTEL day D = [D 08:00Z, D+1 08:00Z). Subtracting this offset from a valid time and
+  # flooring to the day yields the SNOTEL day it belongs to.
+  window_offset_hours: 8
+  arco_path: "gs://gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3"
+  probe_point: {name: "Bozeman", lat: 45.68, lon: -111.04}
+
+# ---- Daymet V4 R1 (1 km, station-based surface weather) at the SNOTEL pixels: cross-checks, see src/gallatin/daymet.py ----
+# Added after the 4 Dec comment to use Daymet. It cannot classify storms (no upper-air fields), so it is used to
+# (1) check temperature/precipitation against SNOTEL, (2) cross-check the temperature/precipitation trends,
+# (3) describe the surface weather of each ERA5 storm type. Its inputs include SNOTEL stations, so this is a
+# consistency check, not an independent validation. Daymet SWE is a crude model and is not used.
+daymet:
+  first_year: 1990            # winter 1991 starts 1 Nov 1990
+  last_year: null             # null = last full calendar year; steps back automatically if not yet published
+  vars: [tmax, tmin, prcp]
+  wet_day_mm: 1.0             # a "wet day" = regional mean Daymet precipitation of at least this
+  timeout_s: 120
+  retries: 4
+
+# ---- analysis settings for steps 3-6 (storm types, prediction, trends) ----
+analysis:
+  min_winter_coverage: 0.9      # a winter needs this share of its days downloaded to be used
+  clim_window_days: 31          # smoothing window for the day-of-season climatology
+  pca_n_components: 12          # first PCs kept; the script prints the variance they explain
+  cluster:
+    k_min: 2
+    k_max: 8                    # 8 = number of distinct validated chart colours
+    k: null                     # set an integer to override the stability-based recommendation
+    n_init: 50
+    stability_repeats: 20
+    stability_tolerance: 0.03   # k candidates = within this of the best split-half ARI; then best silhouette
+    seed: 0
+  predict:
+    n_splits: 6                 # folds; whole winters are held out together
+    repeats: 3
+    rf_trees: 500
+    rf_min_leaf: 5
+    seed: 0
+  trend:
+    alpha: 0.05
+    min_years: 10
+  type_names:                      # read from the composite maps (reports/fig_storm_type_composites.png); 0-based
+    0: "Warm SW flow, offshore trough"
+    1: "Offshore ridge, northerly flow"
+    2: "Cold interior trough"
+  core_station_note: "trend series that depend on the station mix use only stations reporting in every winter"
